@@ -1,0 +1,34 @@
+# chalegg-glass
+
+查了个蛋实现的 Web 液态玻璃组件库。导航栏支持 1–6 项、实时折射与色散、长按拖动、胶囊吸附和弹性回弹。库还包含圆形按钮、展开式导航与展示卡片。
+
+## 运行演示
+
+在项目目录运行 `npm run dev`，打开终端显示的地址。用鼠标滚轮或手指移动测试图，再长按底部任一标签，观察背景线条从栏身和选中胶囊下经过。
+
+[完整效果演示](https://chalegg.online/chalegg-glass/) · [四种组件接入](docs/组件接入.md) · [折射与动效实现](docs/液态玻璃实现.md)
+
+## 接入导航栏
+
+使用原生 ES modules 的页面可以直接引用 `src/navigation-bar.js` 和 `src/navigation-bar.css`。使用打包器的项目可从 GitHub 安装依赖。
+
+```sh
+npm install git+https://github.com/chalegg/chalegg-glass.git#v1.3.38
+```
+
+```js
+import { mountNavigationBar } from 'chalegg-glass';
+import 'chalegg-glass/navigation-bar.css';
+
+const unmount = mountNavigationBar(document.querySelector('[data-navigation-bar]'), {
+  backdrop: document.querySelector('#wallpaper'),
+});
+```
+
+[导航栏 HTML 示例和尺寸配置](docs/组件接入.md#导航栏)
+
+## 署名与许可
+
+推荐署名 **使用 chalegg-glass · 查了个蛋**，并链接到 [项目仓库](https://github.com/chalegg/chalegg-glass)。仓库中的 `NOTICE` 和 `CITATION.cff` 提供声明与引用格式。
+
+本仓库的原创代码采用 [PolyForm Noncommercial 1.0.0](LICENSE)。营利用途须另行取得书面授权。分发时请随附许可和 [NOTICE](NOTICE) 中的署名声明。

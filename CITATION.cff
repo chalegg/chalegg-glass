@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use chalegg-glass, please cite it as shown here."
+title: "chalegg-glass"
+type: software
+authors:
+  - name: "Chalegg (查了个蛋)"
+url: "https://github.com/chalegg/chalegg-glass"
+repository-code: "https://github.com/chalegg/chalegg-glass"
+license: PolyForm-Noncommercial-1.0.0

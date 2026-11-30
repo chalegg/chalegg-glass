@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="data:,">
+  <title>chalegg-glass · 液态玻璃导航栏</title>
+  <link rel="stylesheet" href="../src/navigation-bar.css">
+  <link rel="stylesheet" href="./demo.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p>chalegg-glass</p>
+        <h1>液态玻璃导航栏</h1>
+      </div>
+      <button id="theme-toggle" type="button" aria-pressed="false">明亮模式</button>
+    </header>
+    <div class="stage">
+      <div class="scene" id="scene" tabindex="0" aria-label="可滚动的折射测试图">
+        <img id="wallpaper" src="./navigation-test-strip.png" width="960" height="2880" alt="">
+      </div>
+    <nav class="cg-navigation" data-navigation-bar role="tablist" aria-label="液态玻璃导航演示">
+      <span class="cg-navigation-indicator" data-nav-indicator aria-hidden="true"></span>
+      <button type="button" role="tab" aria-selected="true" aria-controls="nav-intro" id="nav-intro-tab">
+        <svg data-nav-icon viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M10.95 6.45C8.8 4.79 6.2 4.19 3.54 4.89a2 2 0 0 0-1.49 1.94V17.1a1.85 1.85 0 0 0 2.28 1.8c2.41-.58 4.46-.01 6.62 1.21ZM5.3 8.48c1.38-.14 2.53.03 3.56.51a.68.68 0 0 1-.57 1.24c-.84-.38-1.8-.54-2.85-.43a.67.67 0 0 1-.14-1.32Zm0 3.27c1.38-.14 2.53.03 3.56.51a.68.68 0 0 1-.57 1.24c-.84-.38-1.8-.54-2.85-.43a.67.67 0 0 1-.14-1.32Zm7.75-5.3c2.15-1.66 4.75-2.26 7.41-1.56a2 2 0 0 1 1.49 1.94V17.1a1.85 1.85 0 0 1-2.28 1.8c-2.41-.58-4.46-.01-6.62 1.21Zm5.65 2.03c-1.38-.14-2.53.03-3.56.51a.68.68 0 0 0 .57 1.24c.84-.38 1.8-.54 2.85-.43a.67.67 0 0 0 .14-1.32Zm0 3.27c-1.38-.14-2.53.03-3.56.51a.68.68 0 0 0 .57 1.24c.84-.38 1.8-.54 2.85-.43a.67.67 0 0 0 .14-1.32Z"/>
+        </svg>
+        <span data-nav-label>选中</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="nav-home" id="nav-home-tab" tabindex="-1">
+        <svg data-nav-icon viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M2.08 17.72 8.3 7.4a1.36 1.36 0 0 1 2.34 0l3.53 5.92 1.72-2.39a1.24 1.24 0 0 1 1.99 0l4.04 6.8a1 1 0 0 1-.86 1.52H2.94a1 1 0 0 1-.86-1.53Zm4.54-4.34 2.85-4.7 2.76 4.62-1.08-.57a1 1 0 0 0-.93.02l-1 .55a1 1 0 0 1-.98 0l-.53-.29a.8.8 0 0 0-.79.01Z"/>
+          <circle cx="17.2" cy="5.9" r="2.15" fill="currentColor" stroke="none"/>
+        </svg>
+        <span data-nav-label>透射</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="nav-games" id="nav-games-tab" tabindex="-1">
+        <svg data-nav-icon viewBox="0 0 24 24" aria-hidden="true">
+          <defs>
+            <filter id="bottom-nav-motion-trail" filterUnits="userSpaceOnUse" x="0" y="1" width="24" height="22">
+              <feGaussianBlur stdDeviation=".52 .24"/>
+            </filter>
+          </defs>
+          <g filter="url(#bottom-nav-motion-trail)" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" fill="none">
+            <path d="M4.8 9.7C1.6 12.1 1.9 17 5.7 19.4" opacity=".39"/>
+            <path d="M8.6 6.6C4.3 10 5.2 17.2 10 19.6" opacity=".71"/>
+          </g>
+          <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M15.5 3.9a6.9 6.9 0 1 1 0 13.8 6.9 6.9 0 0 1 0-13.8Zm0 2.4a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Z"/>
+        </svg>
+        <span data-nav-label>动效</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" aria-controls="nav-apps" id="nav-apps-tab" tabindex="-1">
+        <svg data-nav-icon viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M12 2.75C14.62 4.4 16.45 7.82 16.45 12S14.62 19.6 12 21.25C9.38 19.6 7.55 16.18 7.55 12S9.38 4.4 12 2.75Zm0 3.02c-1.37 1.47-2.16 3.68-2.16 6.23s.79 4.76 2.16 6.23c1.37-1.47 2.16-3.68 2.16-6.23s-.79-4.76-2.16-6.23Z"/>
+          <path d="M2.15 12h3.9m11.95-.85 3.85-2.8m-3.85 4.5 3.85 2.8" stroke-width="1.7"/>
+        </svg>
+        <span data-nav-label>光学</span>
+      </button>
+    </nav>
+    </div>
+    <section id="nav-intro" role="tabpanel" aria-labelledby="nav-intro-tab" tabindex="0">
+      <h2>选中胶囊</h2>
+      <p>点击不同标签，观察胶囊如何在栏身内移动和回弹。</p>
+    </section>
+    <section id="nav-home" role="tabpanel" aria-labelledby="nav-home-tab" tabindex="0" hidden>
+      <h2>实时透射</h2>
+      <p>让测试图滑过导航栏，下层的线条和颜色会跟着变化。</p>
+    </section>
+    <section id="nav-games" role="tabpanel" aria-labelledby="nav-games-tab" tabindex="0" hidden>
+      <h2>长按与拖动</h2>
+      <p>长按后横向拖动，松手时胶囊会吸附到对应标签。</p>
+    </section>
+    <section id="nav-apps" role="tabpanel" aria-labelledby="nav-apps-tab" tabindex="0" hidden>
+      <h2>边缘折射</h2>
+      <p>把细线停在栏身下方，能看见透镜边缘的弯折与色散。</p>
+    </section>
+    <footer>chalegg-glass · 查了个蛋</footer>
+  </main>
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>
