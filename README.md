@@ -10,10 +10,11 @@
 
 ## 接入导航栏
 
-使用原生 ES modules 的页面可以直接引用 `src/navigation-bar.js` 和 `src/navigation-bar.css`。使用打包器的项目可从 GitHub 安装依赖。
+使用原生 ES modules 的页面可以直接引用 `src/navigation-bar.js` 和 `src/navigation-bar.css`。使用打包器的项目可下载 GitHub 的版本归档并安装。
 
 ```sh
-npm install git+https://github.com/chalegg/chalegg-glass.git#v1.3.38
+curl -fL https://codeload.github.com/chalegg/chalegg-glass/tar.gz/refs/tags/v1.3.38 -o chalegg-glass-1.3.38.tgz
+npm install ./chalegg-glass-1.3.38.tgz
 ```
 
 ```js
