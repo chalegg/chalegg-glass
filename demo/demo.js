@@ -1,11 +1,11 @@
-import { mountNavigationBar } from '../src/index.js';
+import { mountExpandableNavigation, mountNavigationBar } from '../src/index.js';
 
-const rail = document.querySelector('[data-navigation-bar]');
+const rail = document.querySelector('.main-rail');
 const scene = document.querySelector('#scene');
-const wallpaper = document.querySelector('#wallpaper');
 const themeToggle = document.querySelector('#theme-toggle');
 
-mountNavigationBar(rail, { backdrop: wallpaper, scrollSource: scene });
+mountNavigationBar(rail, { scrollSource: scene });
+mountExpandableNavigation(document.querySelector('.compact-demo'));
 
 themeToggle.addEventListener('click', () => {
   const light = document.documentElement.dataset.theme !== 'light';

@@ -30,6 +30,28 @@
   user-select: none;
   -webkit-user-select: none;
 }
+[data-navigation-bar][data-nav-size="compact"] {
+  --cg-nav-item-width: 56px;
+  --cg-nav-height: 42px;
+  --cg-nav-indicator-inset: 0px;
+  --cg-nav-indicator-clearance: 10px;
+  --cg-nav-held-height-ratio: 1.12;
+  width: var(--cg-nav-width, calc(var(--cg-nav-height) * 2.9));
+  padding: 4px;
+  border-radius: 999px;
+}
+[data-navigation-bar][data-nav-size="compact"] .cg-navigation-indicator {
+  height: calc(var(--cg-nav-height) - var(--cg-nav-indicator-clearance));
+}
+[data-navigation-bar][data-nav-size="compact"] :is([role="tab"], [role="radio"]) {
+  min-height: 0;
+  padding: 0;
+  font-size: 12px;
+}
+[data-navigation-bar][data-nav-size="compact"] svg[data-nav-icon] {
+  width: 25px;
+  height: 25px;
+}
 :root[data-theme="light"] [data-navigation-bar] {
   --cg-nav-ink: #151a22;
   --cg-nav-muted: #101216;

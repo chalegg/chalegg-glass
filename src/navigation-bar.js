@@ -51,7 +51,15 @@ function stepSpring(spring, target, seconds, decay, frequency) {
   spring.velocity = envelope * (frequency * (phase * cos - offset * sin) - decay * wave);
 }
 
-export function mountNavigationBar(bar, { backdrop, backdropBounds, scrollSource, selectOnHover = false, onActivate } = {}) {
+export function resolveNavigationBackdrop(element) {
+  const id = element.closest('[data-cg-backdrop]')?.getAttribute('data-cg-backdrop');
+  return id ? element.ownerDocument.getElementById(id) : null;
+}
+
+export function mountNavigationBar(bar, {
+  backdrop = resolveNavigationBackdrop(bar),
+  backdropBounds, scrollSource, selectOnHover = false, onActivate,
+} = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'cg-nav-lens';
   canvas.setAttribute('aria-hidden', 'true');

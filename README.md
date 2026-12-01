@@ -13,8 +13,8 @@
 使用原生 ES modules 的页面可以直接引用 `src/navigation-bar.js` 和 `src/navigation-bar.css`。使用打包器的项目可下载 GitHub 的版本归档并安装。
 
 ```sh
-curl -fL https://codeload.github.com/chalegg/chalegg-glass/tar.gz/refs/tags/v1.3.38 -o chalegg-glass-1.3.38.tgz
-npm install ./chalegg-glass-1.3.38.tgz
+curl -fL https://codeload.github.com/chalegg/chalegg-glass/tar.gz/refs/tags/v1.3.39 -o chalegg-glass-1.3.39.tgz
+npm install ./chalegg-glass-1.3.39.tgz
 ```
 
 ```js
@@ -26,7 +26,9 @@ const unmount = mountNavigationBar(document.querySelector('[data-navigation-bar]
 });
 ```
 
-[导航栏 HTML 示例和尺寸配置](docs/组件接入.md#导航栏)
+双选项工具栏可加上 `data-nav-size="compact"`，直接使用 42 px 栏身、32 px 静态胶囊和 1.12 倍长按高度。展开导航可在容器上声明 `data-cg-backdrop="wallpaper"`，让栏身、胶囊和面板共同采样同一张背景图。
+
+[紧凑预设与展开导航的完整接入示例](docs/组件接入.md#展开式导航栏)
 
 ## 署名与许可
 

@@ -1,8 +1,9 @@
-import { mountNavigationBar } from './navigation-bar.js';
+import { mountNavigationBar, resolveNavigationBackdrop } from './navigation-bar.js';
 import { createRoundLens } from './round-lens.js';
 
-export function mountExpandableNavigation(nav, { backdrop } = {}) {
+export function mountExpandableNavigation(nav, options = {}) {
   const rail = nav.querySelector('[data-navigation-bar]');
+  const { backdrop = resolveNavigationBackdrop(rail) } = options;
   const sheet = nav.querySelector('.cg-flyout-sheet');
   const scrim = nav.querySelector('.cg-flyout-scrim');
   const tabs = [...rail.querySelectorAll('[role="tab"]')];

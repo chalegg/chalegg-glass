@@ -7,6 +7,7 @@
   <link rel="icon" href="data:,">
   <title>chalegg-glass · 液态玻璃导航栏</title>
   <link rel="stylesheet" href="../src/navigation-bar.css">
+  <link rel="stylesheet" href="../src/expandable-navigation.css">
   <link rel="stylesheet" href="./demo.css">
 </head>
 <body>
@@ -18,11 +19,31 @@
       </div>
       <button id="theme-toggle" type="button" aria-pressed="false">明亮模式</button>
     </header>
-    <div class="stage">
+    <div class="stage" data-cg-backdrop="wallpaper">
       <div class="scene" id="scene" tabindex="0" aria-label="可滚动的折射测试图">
         <img id="wallpaper" src="./navigation-test-strip.png" width="960" height="2880" alt="">
       </div>
-    <nav class="cg-navigation" data-navigation-bar role="tablist" aria-label="液态玻璃导航演示">
+      <div class="cg-flyout compact-demo">
+        <nav class="cg-navigation" data-navigation-bar data-nav-size="compact" role="tablist" aria-label="玻璃资料">
+          <span class="cg-navigation-indicator" data-nav-indicator aria-hidden="true"></span>
+          <button type="button" role="tab" id="sample-tab" aria-selected="true" aria-controls="sample-info"><span data-nav-label>背景</span></button>
+          <button type="button" role="tab" id="glass-tab" aria-selected="false" aria-controls="glass-info" tabindex="-1"><span data-nav-label>玻璃</span></button>
+        </nav>
+        <div class="cg-flyout-sheet" aria-hidden="true" inert>
+          <div class="cg-flyout-scroll">
+            <section id="sample-info" role="tabpanel" aria-labelledby="sample-tab">
+              <h2>折射测试图</h2>
+              <p>滚动测试图，让不同颜色和线条经过玻璃。</p>
+            </section>
+            <section id="glass-info" role="tabpanel" aria-labelledby="glass-tab" hidden>
+              <h2>实时折射</h2>
+              <p>长按标签，观察玻璃胶囊沿着栏身移动。</p>
+            </section>
+          </div>
+        </div>
+        <div class="cg-flyout-scrim" aria-hidden="true"></div>
+      </div>
+    <nav class="cg-navigation main-rail" data-navigation-bar role="tablist" aria-label="液态玻璃导航演示">
       <span class="cg-navigation-indicator" data-nav-indicator aria-hidden="true"></span>
       <button type="button" role="tab" aria-selected="true" aria-controls="nav-intro" id="nav-intro-tab">
         <svg data-nav-icon viewBox="0 0 24 24" aria-hidden="true">
