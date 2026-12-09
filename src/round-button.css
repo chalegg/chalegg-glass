@@ -1,17 +1,18 @@
 .cg-round {
   --cg-round-size: 96px;
-  --cg-round-fill: rgb(240 243 237 / .32);
+  --cg-round-fill: rgb(240 243 237 / .18);
   --cg-round-ink: #17201e;
   display: inline-grid;
   width: var(--cg-round-size);
   height: var(--cg-round-size);
   place-items: center;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--cg-glass-radius, 50%);
   background: transparent;
   color: var(--cg-round-ink);
   padding: 0;
   cursor: pointer;
+  box-shadow: var(--cg-glass-shadow, none);
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -25,7 +26,6 @@
 .cg-round:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 5px;
-  box-shadow: 0 0 0 8px rgb(9 19 21 / .35);
 }
 .cg-round-face {
   width: 100%;
@@ -37,10 +37,9 @@
   border-radius: inherit;
   overflow: hidden;
   pointer-events: none;
-  background: var(--cg-round-fill);
-  -webkit-backdrop-filter: blur(8px) saturate(1.1);
-  backdrop-filter: blur(8px) saturate(1.1);
-  box-shadow: 0 8px 24px rgb(4 12 18 / .23), 0 1px 4px rgb(4 12 18 / .18);
+  background: var(--cg-glass-tint, var(--cg-round-fill));
+  -webkit-backdrop-filter: blur(var(--cg-glass-blur, 8px)) saturate(1.1);
+  backdrop-filter: blur(var(--cg-glass-blur, 8px)) saturate(1.1);
   transition: transform 280ms cubic-bezier(.22,.82,.28,1);
 }
 .cg-round-face canvas {
@@ -121,8 +120,8 @@
 }
 .cg-round[data-glass-phase="held"] .cg-round-face:not([data-glass-renderer]),
 .cg-round[data-glass-phase="tap"] .cg-round-face:not([data-glass-renderer]) {
-  -webkit-backdrop-filter: blur(8px) saturate(1.1) brightness(1.11);
-  backdrop-filter: blur(8px) saturate(1.1) brightness(1.11);
+  -webkit-backdrop-filter: blur(var(--cg-glass-blur, 8px)) saturate(1.1) brightness(1.11);
+  backdrop-filter: blur(var(--cg-glass-blur, 8px)) saturate(1.1) brightness(1.11);
 }
 .cg-round:is([data-glass-phase="hover"], [data-glass-phase="held"], [data-glass-phase="tap"]) .cg-round-face::after { opacity: 1; }
 .cg-round[data-glass-input="touch"]:is([data-glass-phase="held"], [data-glass-phase="tap"]) .cg-round-icon {

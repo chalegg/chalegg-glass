@@ -1,9 +1,10 @@
 import { mountNavigationBar, resolveNavigationBackdrop } from './navigation-bar.js';
 import { createRoundLens } from './round-lens.js';
+import { glassRadius, observeGlassSettings } from './glass-settings.js';
 
 export function mountExpandableNavigation(nav, options = {}) {
   const rail = nav.querySelector('[data-navigation-bar]');
-  const { backdrop = resolveNavigationBackdrop(rail) } = options;
+  const { backdrop = resolveNavigationBackdrop(rail), backdropBounds } = options;
   const sheet = nav.querySelector('.cg-flyout-sheet');
   const scrim = nav.querySelector('.cg-flyout-scrim');
   const tabs = [...rail.querySelectorAll('[role="tab"]')];
@@ -12,9 +13,7 @@ export function mountExpandableNavigation(nav, options = {}) {
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.visibility = 'hidden';
   sheet.prepend(canvas);
-  const lens = backdrop && createRoundLens(canvas, backdrop, {
-    navigationSurface: true, frost: 12,
-  });
+  const lens = backdrop && createRoundLens(canvas, backdrop, { backdropBounds });
 
   const lifetime = new AbortController();
   const { signal } = lifetime;
@@ -29,6 +28,7 @@ export function mountExpandableNavigation(nav, options = {}) {
 
   const unmountRail = mountNavigationBar(rail, {
     backdrop,
+    backdropBounds,
     selectOnHover: true,
     onActivate(tab, source, pointerType) {
       const toggle = source === 'click' && (pointerType === 'touch' || rail.dataset.navInput === 'touch') && tab === openTab;
@@ -44,7 +44,7 @@ export function mountExpandableNavigation(nav, options = {}) {
     let rendered = false;
     if (visible && lens) {
       const style = getComputedStyle(sheet);
-      const radius = Math.max(0, parseFloat(style.borderTopLeftRadius) - parseFloat(style.borderTopWidth));
+      const radius = Math.max(0, glassRadius(sheet, parseFloat(style.borderTopLeftRadius)) - parseFloat(style.borderTopWidth));
       rendered = lens.draw(dark, radius);
     }
     canvas.style.visibility = rendered ? 'visible' : 'hidden';
@@ -147,8 +147,9 @@ export function mountExpandableNavigation(nav, options = {}) {
   window.addEventListener('resize', layout, { passive: true, signal });
   window.visualViewport?.addEventListener('resize', layout, { signal });
   contrast.addEventListener('change', schedule, { signal });
+  sheet.addEventListener('cg-glass-change', schedule, { signal });
   reducedMotion.addEventListener('change', () => panelAnimation?.cancel(), { signal });
-  theme.observe(nav.closest('[data-theme]') || document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  observeGlassSettings(theme, nav.closest('[data-theme]') || document.documentElement);
   resize.observe(rail);
   resize.observe(sheet);
   if (backdrop) {

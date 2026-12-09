@@ -31,13 +31,13 @@
   width: min(var(--cg-flyout-width, 640px), calc(100vw - 32px));
   max-height: min(var(--cg-flyout-max-height, 50dvh), var(--cg-flyout-available-height, 50dvh));
   border: 1px solid var(--cg-flyout-line);
-  border-radius: 24px;
-  background: var(--cg-flyout-sheet);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 3px 10px rgb(6 16 25 / .17);
+  border-radius: var(--cg-glass-radius, 24px);
+  background: var(--cg-glass-tint, var(--cg-flyout-sheet));
+  -webkit-backdrop-filter: blur(var(--cg-glass-blur, 12px));
+  backdrop-filter: blur(var(--cg-glass-blur, 12px));
   visibility: hidden;
   overflow: hidden;
+  box-shadow: var(--cg-glass-shadow, none);
   clip-path: inset(-1px -1px 100% -1px round 24px);
   transition: clip-path 280ms cubic-bezier(.22,.72,.25,1), visibility 0s 280ms;
 }
@@ -51,15 +51,6 @@
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-}
-.cg-flyout-sheet[data-glass-renderer]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  border-radius: inherit;
-  background: var(--cg-flyout-sheet);
-  pointer-events: none;
 }
 .cg-flyout-sheet-glass {
   position: absolute;
@@ -93,5 +84,6 @@
   .cg-flyout .cg-flyout-sheet {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+    box-shadow: none;
   }
 }

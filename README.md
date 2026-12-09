@@ -8,13 +8,19 @@
 
 [完整效果演示](https://chalegg.online/chalegg-glass/) · [四种组件接入](docs/组件接入.md) · [折射与动效实现](docs/液态玻璃实现.md)
 
+## 1.7.0 更新
+
+组件共用全局材质设置。导航栏支持横向拖选、纵向轻拉与松手回弹。圆形菜单支持点击展开，也可以原地长按、滑入菜单项后松手选择。弹性拖拽和触点增亮可以分别启用。
+
+环境边缘光现可独立用于照片或其他轮廓。在本地演示地址打开 `/demo/edge-light.html`，移动色带即可观察照片边框的颜色变化。示例中的特纳亚湖照片来自美国国家公园管理局（NPS）。[环境边缘光接入与交互分类](docs/环境边缘光.md)
+
 ## 接入导航栏
 
 使用原生 ES modules 的页面可以直接引用 `src/navigation-bar.js` 和 `src/navigation-bar.css`。使用打包器的项目可下载 GitHub 的版本归档并安装。
 
 ```sh
-curl -fL https://codeload.github.com/chalegg/chalegg-glass/tar.gz/refs/tags/v1.3.39 -o chalegg-glass-1.3.39.tgz
-npm install ./chalegg-glass-1.3.39.tgz
+curl -fL https://codeload.github.com/chalegg/chalegg-glass/tar.gz/refs/tags/v1.7.0 -o chalegg-glass-1.7.0.tgz
+npm install ./chalegg-glass-1.7.0.tgz
 ```
 
 ```js

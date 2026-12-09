@@ -1,52 +1,150 @@
 import { createRoundLens } from './round-lens.js';
+import { glassRadius, observeGlassSettings, resolveGlassBackdrop } from './glass-settings.js';
+import { glassLightAt, releaseGlassPull, setGlassPull } from './glass-interaction.js';
+import { clearGlassShadow } from './glass-shadow.js';
 
-export function mountDisplayCard(card, { backdrop } = {}) {
-  if (!backdrop) return () => {};
-  const canvas = document.createElement('canvas');
+export function mountGlassSurface(card, { backdrop = resolveGlassBackdrop(card), backdropBounds, scrollSource, formation, lightGroup, interactive = false, touchFeedback, draggable = false, renderCanvas, onFrame } = {}) {
+  const localFeedback = touchFeedback ?? interactive;
+  const canvas = renderCanvas ?? document.createElement('canvas');
+  canvas.removeAttribute('style');
   canvas.className = 'cg-display-card-lens';
   canvas.setAttribute('aria-hidden', 'true');
   canvas.hidden = true;
-  const lens = createRoundLens(canvas, backdrop, { navigationSurface: true });
-  if (!lens) return () => {};
-  card.prepend(canvas);
+  const lens = backdrop && createRoundLens(canvas, backdrop, { backdropBounds, projectedSurface: Boolean(formation || draggable || localFeedback) });
+  if (lens) card.prepend(canvas);
 
   const lifetime = new AbortController();
   const listener = { signal: lifetime.signal };
   const contrast = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const resize = new ResizeObserver(schedule);
   const theme = new MutationObserver(schedule);
   const themeRoot = card.closest('[data-theme]') || document.documentElement;
   let frame = 0;
+  let pointer;
+  let focus;
+  let start;
+  let dragged = false;
+  let skipClick = false;
+  let externalContact = false;
+  let exposure = 0;
+  let exposureTime = 0;
+  let groupLight;
+  const leaveGroup = lightGroup?.subscribe(card, light => {
+    groupLight = light;
+    schedule();
+  });
 
-  function render() {
+  function render(time) {
     frame = 0;
     if (!card.getClientRects().length || contrast.matches) {
       canvas.hidden = true;
       card.removeAttribute('data-glass-renderer');
+      clearGlassShadow(card);
+      if (exposure) lightGroup?.publish(card, null, 0);
+      exposure = 0;
       return;
     }
+    if (!lens) return;
     canvas.hidden = false;
     const style = getComputedStyle(card);
-    const radius = Math.max(0, parseFloat(style.borderTopLeftRadius) - parseFloat(style.borderTopWidth));
-    const rendered = lens.draw(themeRoot.dataset.theme === 'dark', radius);
+    const corner = glassRadius(card, parseFloat(style.borderTopLeftRadius));
+    const progress = formation?.();
+    let rounded = corner;
+    if (progress !== undefined && progress < .58 && card.hasAttribute('data-glass-round-origin')) {
+      const box = card.getBoundingClientRect();
+      const roundness = 1 - progress / .58;
+      rounded += (Math.min(box.width, box.height) / 2 - rounded) * roundness;
+    }
+    const radius = Math.max(0, rounded - parseFloat(style.borderTopWidth));
+    const target = localFeedback && (pointer !== undefined || externalContact) ? .66 : 0;
+    let localLight;
+    if (exposure || target) {
+      exposure += (target - exposure) * -Math.expm1(-Math.min(40, time - exposureTime) / (target > exposure ? 45 : 165));
+      if (Math.abs(exposure - target) < .008) exposure = target;
+      exposureTime = time;
+      lightGroup?.publish(card, focus, exposure);
+      const box = card.getBoundingClientRect();
+      localLight = { point: { x: (focus.x - box.left) / box.width, y: (focus.y - box.top) / box.height }, strength: exposure };
+      if (exposure !== target) schedule();
+    }
+    const light = localLight ?? (touchFeedback === false ? undefined : glassLightAt(card, groupLight));
+    const rendered = lens.draw(themeRoot.dataset.theme === 'dark', radius, undefined, {
+      formation: progress, focus: light?.point, focusStrength: light?.strength,
+    });
     canvas.hidden = !rendered;
     card.toggleAttribute('data-glass-renderer', rendered);
-    if (!canvas.hidden && backdrop.getAnimations().some(animation => animation.playState === 'running')) schedule();
+    if (rendered) onFrame?.(canvas);
+    if (!canvas.hidden && (backdrop.getAnimations().some(animation => animation.playState === 'running') ||
+        ((formation || draggable || localFeedback) && card.getAnimations().some(animation => animation.playState === 'running')))) schedule();
   }
 
   function schedule() {
     if (!frame && !lifetime.signal.aborted) frame = requestAnimationFrame(render);
   }
 
+  if (draggable) card.setAttribute('data-glass-pull', '');
+  if (localFeedback && !formation) card.setAttribute('data-glass-contact', '');
+  if (draggable || localFeedback) {
+    function aim(event) {
+      focus = { x: event.clientX, y: event.clientY };
+      const dx = focus.x - start.x;
+      const dy = focus.y - start.y;
+      if (draggable && Math.hypot(dx, dy) > 6) dragged = true;
+      if (!motion.matches && (dragged || (localFeedback && !formation))) {
+        setGlassPull(card, dragged ? dx : 0, dragged ? dy : 0, localFeedback ? 1.045 : 1);
+      }
+      schedule();
+    }
+    card.addEventListener('pointerdown', event => {
+      if (pointer !== undefined || !event.isPrimary || event.button !== 0) return;
+      pointer = event.pointerId;
+      dragged = skipClick = false;
+      start = { x: event.clientX, y: event.clientY };
+      exposureTime = performance.now();
+      aim(event);
+    }, listener);
+    window.addEventListener('pointermove', event => {
+      if (pointer === event.pointerId) aim(event);
+    }, listener);
+    const rest = event => {
+      if (event.type !== 'blur' && pointer !== event.pointerId) return;
+      pointer = undefined;
+      skipClick = dragged && event.type === 'pointerup';
+      releaseGlassPull(card);
+      schedule();
+    };
+    for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, rest, listener);
+    card.addEventListener('click', event => {
+      if (!skipClick || !event.detail) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      skipClick = false;
+    }, { ...listener, capture: true });
+  }
+  if (localFeedback) card.addEventListener('cg-glass-contact', event => {
+    const point = event.detail;
+    if (point) {
+      if (!externalContact) exposureTime = performance.now();
+      focus = point;
+    }
+    externalContact = Boolean(point);
+    schedule();
+  }, listener);
+
   resize.observe(card);
-  resize.observe(backdrop);
-  theme.observe(themeRoot, { attributes: true, attributeFilter: ['data-theme'] });
-  theme.observe(backdrop, { attributes: true, attributeFilter: ['class', 'style'] });
+  if (backdrop) resize.observe(backdrop);
+  observeGlassSettings(theme, themeRoot);
+  if (backdrop) theme.observe(backdrop, { attributes: true, attributeFilter: ['class', 'style'] });
+  theme.observe(card, { attributes: true, attributeFilter: ['hidden'] });
+  card.addEventListener('cg-glass-change', schedule, listener);
+  card.addEventListener('cg-glass-motion', schedule, listener);
   for (const event of ['load', 'animationstart', 'animationend', 'animationcancel', 'transitionrun', 'transitionend', 'transitioncancel']) {
-    backdrop.addEventListener(event, schedule, listener);
+    backdrop?.addEventListener(event, schedule, listener);
   }
   canvas.addEventListener('webglcontextlost', schedule, listener);
   window.addEventListener('scroll', schedule, { ...listener, capture: true, passive: true });
+  scrollSource?.addEventListener('scroll', schedule, { ...listener, passive: true });
   window.addEventListener('resize', schedule, listener);
   window.visualViewport?.addEventListener('resize', schedule, listener);
   contrast.addEventListener('change', schedule, listener);
@@ -54,11 +152,18 @@ export function mountDisplayCard(card, { backdrop } = {}) {
 
   return () => {
     lifetime.abort();
+    leaveGroup?.();
     cancelAnimationFrame(frame);
     resize.disconnect();
     theme.disconnect();
-    lens.destroy();
+    lens?.destroy({ loseContext: !renderCanvas });
+    releaseGlassPull(card);
+    card.removeAttribute('data-glass-pull');
+    card.removeAttribute('data-glass-contact');
     card.removeAttribute('data-glass-renderer');
+    clearGlassShadow(card);
     canvas.remove();
   };
 }
+
+export const mountDisplayCard = mountGlassSurface;

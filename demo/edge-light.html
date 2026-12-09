@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>照片边缘环境光 · Chalegg Glass</title>
+<style>body{margin:24px auto;max-width:640px;padding:0 16px;font:16px system-ui}canvas{width:100%;aspect-ratio:2;display:block;border-radius:12px}label{display:flex;gap:12px;align-items:center;margin-top:16px}input{flex:1}</style>
+<h1>照片边缘环境光</h1><canvas width="800" height="400" aria-label="风景照片的内侧边缘随外部色带变化"></canvas>
+<label>移动背景色带 <input type="range" min="0" max="100" value="50"></label>
+<script type="module">
+import { environmentEdgeLightGLSL } from '../src/environment-edge-light.js';
+const canvas = document.querySelector('canvas');
+const gl = canvas.getContext('webgl2');
+const control = document.querySelector('input');
+if (!gl) {
+  canvas.replaceWith('此示例需要 WebGL2。');
+  control.disabled = true;
+} else {
+  const program = gl.createProgram();
+  function attach(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  attach(gl.VERTEX_SHADER, `#version 300 es
+    void main(){vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(p*2.-1.,0.,1.);}`);
+  attach(gl.FRAGMENT_SHADER, `#version 300 es
+    precision highp float;
+    uniform sampler2D u_image, photo;
+    uniform float shift;
+    const vec2 size=vec2(800.,400.), u_focus=vec2(0.);
+    const vec4 u_crop=vec4(0.,0.,1.,1.);
+    const float u_density=2., u_material_tint=0., u_dark=0., u_focusStrength=0.;
+    vec2 navigationSampleUV(vec2 uv){return uv+vec2(shift,0.);}
+    float glassSampleLevel(sampler2D s,vec2 stepUV){return log2(max(1.,max(stepUV.x*float(textureSize(s,0).x),stepUV.y*float(textureSize(s,0).y))));}
+    float glassMaterialLuminance(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+    ${environmentEdgeLightGLSL}
+    out vec4 color;
+    void main(){
+      vec2 pixel=vec2(gl_FragCoord.x,size.y-gl_FragCoord.y), uv=pixel/size;
+      vec2 q=abs(pixel-size*.5)-vec2(235.,112.)+20.;
+      float d=length(max(q,0.))+min(max(q.x,q.y),0.)-20.;
+      vec2 gradient=vec2(dFdx(d),-dFdy(d));
+      vec2 n=gradient/max(length(gradient),.001);
+      vec3 outside=texture(u_image,navigationSampleUV(uv)).rgb;
+      vec3 surface=texture(photo,(pixel-size*.5)/vec2(470.,224.)+.5).rgb;
+      float depth=max(0.,-d/u_density);
+      if(depth<12.) surface=lightGlassBevel(surface,sampleGlassEnvironment(uv,n,depth,size),n,depth,2.6,pixel);
+      color=vec4(mix(surface,outside,smoothstep(-.5,.5,d)),1.);
+    }`);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  function upload(name, unit, source, wrap) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.uniform1i(gl.getUniformLocation(program,name),unit);
+  }
+  const strip=document.createElement('canvas'); strip.width=512; strip.height=4;
+  const ctx=strip.getContext('2d');
+  ['#f4b05c','#e34d60','#6947bd','#308ed2','#51b997','#fae391','#f4b05c'].forEach((color,i)=>{
+    ctx.fillStyle=color; ctx.fillRect(i*74,0,74,4);
+  });
+  upload('u_image',0,strip,gl.REPEAT);
+  const photo=new Image(); photo.src='./yosemite/lake.webp'; await photo.decode();
+  upload('photo',1,photo,gl.CLAMP_TO_EDGE);
+  function draw(){gl.uniform1f(gl.getUniformLocation(program,'shift'),control.valueAsNumber/100);gl.drawArrays(gl.TRIANGLES,0,3);}
+  control.addEventListener('input',draw); draw();
+}
+</script></html>

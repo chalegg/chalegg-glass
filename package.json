@@ -1,6 +1,6 @@
 {
   "name": "chalegg-glass",
-  "version": "1.3.39",
+  "version": "1.7.0",
   "description": "Liquid Glass navigation and controls for the web",
   "type": "module",
   "license": "PolyForm-Noncommercial-1.0.0",
@@ -9,7 +9,9 @@
     "./round-button.css": "./src/round-button.css",
     "./navigation-bar.css": "./src/navigation-bar.css",
     "./expandable-navigation.css": "./src/expandable-navigation.css",
-    "./display-card.css": "./src/display-card.css"
+    "./display-card.css": "./src/display-card.css",
+    "./environment-edge-light": "./src/environment-edge-light.js",
+    "./glass-components.css": "./src/glass-components.css"
   },
   "files": [
     "src/",

@@ -1,0 +1,39 @@
+@import './round-button.css';
+@import './display-card.css';
+@import './navigation-bar.css';
+
+.cg-glass-button {
+  width: auto;
+  height: auto;
+  min-height: 44px;
+}
+.cg-glass-button .cg-round-face {
+  padding-inline: 14px;
+  box-sizing: border-box;
+}
+.cg-glass-button[data-glass-shape="circle"] {
+  width: var(--cg-glass-button-size, 44px);
+  height: var(--cg-glass-button-size, 44px);
+}
+.cg-glass-button[data-glass-shape="circle"] .cg-round-face { padding: 0; }
+.cg-glass-button-content { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: .35em; }
+.cg-glass-panel { aspect-ratio: auto; transform-origin: top left; }
+.cg-glass-panel[data-glass-shape="circle"] { aspect-ratio: 1; }
+.cg-glass-panel[hidden] { display: none; }
+.cg-glass-panel:focus-visible, .cg-glass-panel :focus-visible, .cg-glass-button:focus-visible {
+  outline: 2px solid #087dff;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .cg-glass-button { box-shadow: none; }
+  .cg-glass-button:focus-visible, .cg-glass-panel :focus-visible { outline-color: Highlight; }
+}
+
+[data-glass-trigger] { touch-action: none; }
+[data-glass-morphing] { opacity: 0; pointer-events: none; }
+.cg-glass-panel[data-glass-corner] { position: absolute; margin: 0; }
+.cg-glass-panel:is([data-glass-corner="top-left"], [data-glass-corner="bottom-left"]) { left: 0; right: auto; }
+.cg-glass-panel:is([data-glass-corner="top-right"], [data-glass-corner="bottom-right"]) { right: 0; left: auto; }
+.cg-glass-panel:is([data-glass-corner="top-left"], [data-glass-corner="top-right"]) { top: 0; bottom: auto; }
+.cg-glass-panel:is([data-glass-corner="bottom-left"], [data-glass-corner="bottom-right"]) { bottom: 0; top: auto; }
+.cg-glass-panel [data-glass-candidate] { background: rgb(255 255 255 / .24); }

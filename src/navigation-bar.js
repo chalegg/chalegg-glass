@@ -1,4 +1,9 @@
 import { createNavigationLens } from './navigation-lens.js';
+import { glassLightAt, glassPull } from './glass-interaction.js';
+import { clearGlassShadow } from './glass-shadow.js';
+import { resolveGlassBackdrop } from './glass-settings.js';
+
+export { resolveGlassBackdrop as resolveNavigationBackdrop };
 
 const springTimeScale = .82;
 // Keep the capsule travel time fixed for adjacent and distant items. The
@@ -40,7 +45,7 @@ function getArrivalVelocity(distance, width) {
   };
 }
 
-function stepSpring(spring, target, seconds, decay, frequency) {
+export function stepSpring(spring, target, seconds, decay, frequency) {
   const offset = spring.value - target;
   const phase = (spring.velocity + decay * offset) / frequency;
   const sin = Math.sin(frequency * seconds);
@@ -51,19 +56,17 @@ function stepSpring(spring, target, seconds, decay, frequency) {
   spring.velocity = envelope * (frequency * (phase * cos - offset * sin) - decay * wave);
 }
 
-export function resolveNavigationBackdrop(element) {
-  const id = element.closest('[data-cg-backdrop]')?.getAttribute('data-cg-backdrop');
-  return id ? element.ownerDocument.getElementById(id) : null;
-}
-
 export function mountNavigationBar(bar, {
-  backdrop = resolveNavigationBackdrop(bar),
-  backdropBounds, scrollSource, selectOnHover = false, onActivate,
+  backdrop = resolveGlassBackdrop(bar),
+  backdropBounds, scrollSource, selectOnHover = false, onActivate, lightGroup, renderCanvas, onFrame, draggable = true, touchFeedback = true, feedbackStrength = 1,
 } = {}) {
-  const canvas = document.createElement('canvas');
+  const canvas = renderCanvas ?? document.createElement('canvas');
   canvas.className = 'cg-nav-lens';
+  canvas.hidden = false;
+  canvas.removeAttribute('style');
   canvas.setAttribute('aria-hidden', 'true');
   bar.prepend(canvas);
+  if (draggable) bar.setAttribute('data-nav-drag', '');
 
   const lifetime = new AbortController();
   const signal = lifetime.signal;
@@ -75,15 +78,16 @@ export function mountNavigationBar(bar, {
   const radioGroup = bar.getAttribute('role') === 'radiogroup';
   const itemSelector = radioGroup ? '[role="radio"]' : '[role="tab"]';
   const activeAttribute = radioGroup ? 'aria-checked' : 'aria-selected';
-  const tabs = [...bar.querySelectorAll(itemSelector)];
+  const standardGeometry = bar.dataset.navGeometry === 'standard';
+  const items = [...bar.querySelectorAll(itemSelector)];
+  let tabs = items.filter(item => !item.hidden);
   const sizing = getComputedStyle(bar);
   const itemWidth = parseFloat(sizing.getPropertyValue('--cg-nav-item-width'));
   const uniformHeldScale = parseFloat(sizing.getPropertyValue('--cg-nav-held-scale'));
   const heldHeightRatio = parseFloat(sizing.getPropertyValue('--cg-nav-held-height-ratio'));
   const outerSpacing = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
     .reduce((total, property) => total + parseFloat(sizing[property]), 0);
-  bar.style.setProperty('--nav-natural-width', `${tabs.length * itemWidth + outerSpacing}px`);
-  const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+  const panels = items.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
   const indicator = bar.querySelector('[data-nav-indicator]');
   let frame = 0;
   let press = null;
@@ -93,6 +97,7 @@ export function mountNavigationBar(bar, {
   let movement;
   const barSpring = { value: 0, velocity: 0 };
   const barShift = { value: 0, velocity: 0 };
+  const verticalShift = { value: 0, velocity: 0 };
   let barTime = null;
   let barScaleX = 1;
   let glow = 0;
@@ -105,6 +110,12 @@ export function mountNavigationBar(bar, {
   let scrollSampleUntil = 0;
   let touchScrolling = false;
   let settledOptics = false;
+  let groupLight;
+  let sharedExposure = 0;
+  const leaveGroup = lightGroup?.subscribe(bar, light => {
+    groupLight = light;
+    schedule();
+  });
 
   function updateScrollGlass(time) {
     scrollFrame = 0;
@@ -112,7 +123,8 @@ export function mountNavigationBar(bar, {
     if (offset !== previousScrollTop) {
       previousScrollTop = offset;
       scrollSampleUntil = time + 180;
-      if (!(settledOptics && !frame && lens?.scroll())) schedule();
+      if (settledOptics && !frame && lens?.scroll()) onFrame?.(canvas);
+      else schedule();
     }
     if (touchScrolling || time < scrollSampleUntil) {
       scrollFrame = requestAnimationFrame(updateScrollGlass);
@@ -124,6 +136,7 @@ export function mountNavigationBar(bar, {
   }
 
   function pulseBar(velocity, clicked = false) {
+    if (!touchFeedback) return;
     pulseGlow = clicked ? 1 : .4;
     glowUntil = performance.now() + (clicked ? 135 : 80);
     schedule();
@@ -157,7 +170,7 @@ export function mountNavigationBar(bar, {
     }
     previewTab = null;
     bar.removeAttribute('data-nav-hovering');
-    for (const candidate of tabs) {
+    for (const candidate of items) {
       const selected = candidate === tab;
       candidate.removeAttribute('data-hovered');
       candidate.setAttribute(activeAttribute, String(selected));
@@ -309,10 +322,11 @@ export function mountNavigationBar(bar, {
     if (!bar.getClientRects().length) {
       glow = glowUntil = 0;
       glowTime = null;
+      if (sharedExposure) lightGroup.publish(bar, null, sharedExposure = 0);
       return;
     }
-    const pressGlow = press ? (press.held ? .86 : .58) : 0;
-    const glowTarget = Math.max(pressGlow, time < glowUntil ? pulseGlow : 0);
+    const pressGlow = touchFeedback && press ? (press.held ? .86 : .58) : 0;
+    const glowTarget = feedbackStrength * Math.max(pressGlow, time < glowUntil ? pulseGlow : 0);
     const elapsed = glowTime === null ? 16 : Math.max(0, time - glowTime);
     // Light settles independently of the spring driving the glass shape.
     glow += (glowTarget - glow) * (1 - Math.exp(-elapsed / (glowTarget > glow ? 45 : 165)));
@@ -322,24 +336,32 @@ export function mountNavigationBar(bar, {
       const seconds = Math.min(.05, Math.max(0, (time - barTime) / 1000)) * springTimeScale;
       barTime = Math.max(time, barTime);
       if (press?.held) {
-        const shift = 5 * Math.tanh((press.clientX - press.startX) / 90);
+        const shift = 3 * Math.tanh((press.clientX - press.startX) / 90);
         const ease = 1 - Math.exp(-26 * seconds);
-        barSpring.value += (.56 - barSpring.value) * ease;
+        const vertical = glassPull(press.clientY - press.startY, 10, .2);
+        const lift = touchFeedback ? .56 : 0;
+        barSpring.value += (lift - barSpring.value) * ease;
+        verticalShift.value += (vertical - verticalShift.value) * ease;
         barShift.value += (shift - barShift.value) * ease;
-        if (Math.abs(barSpring.value - .56) < .002 && Math.abs(barShift.value - shift) < .04) {
-          barSpring.value = .56;
+        if (Math.abs(barSpring.value - lift) < .002 && Math.abs(barShift.value - shift) < .04 &&
+            Math.abs(verticalShift.value - vertical) < .04) {
+          barSpring.value = lift;
+          verticalShift.value = vertical;
           barShift.value = shift;
           barTime = null;
         }
       } else {
         stepSpring(barSpring, 0, seconds, 13, 19);
         stepSpring(barShift, 0, seconds, 13, 19);
+        stepSpring(verticalShift, 0, seconds, 13, 19);
         if (Math.abs(barSpring.value) < .002 && Math.abs(barSpring.velocity) < .065 &&
-            Math.abs(barShift.value) < .04 && Math.abs(barShift.velocity) < .3) {
+            Math.abs(barShift.value) < .04 && Math.abs(barShift.velocity) < .3 &&
+            Math.abs(verticalShift.value) < .04 && Math.abs(verticalShift.velocity) < .3) {
           barSpring.value = 0;
           barSpring.velocity = 0;
           barShift.value = 0;
           barShift.velocity = 0;
+          verticalShift.value = verticalShift.velocity = 0;
           barTime = null;
         }
       }
@@ -347,8 +369,8 @@ export function mountNavigationBar(bar, {
     const pulse = Math.max(-.16, Math.min(1, barSpring.value));
     barScaleX = 1 + .045 * pulse;
     const barScaleY = 1 + .04 * pulse;
-    if (pulse || barShift.value) {
-      bar.style.setProperty('--nav-bar-scale', `translateX(${barShift.value}px) scale(${barScaleX}, ${barScaleY})`);
+    if (pulse || barShift.value || verticalShift.value) {
+      bar.style.setProperty('--nav-bar-scale', `translate(${barShift.value}px, ${verticalShift.value}px) scale(${barScaleX}, ${barScaleY})`);
     } else {
       bar.style.removeProperty('--nav-bar-scale');
     }
@@ -366,7 +388,7 @@ export function mountNavigationBar(bar, {
     indicator.dataset.ready = '';
     const activeRect = indicator.getBoundingClientRect();
     const lensScale = press?.height?.value ?? ((movement?.lensScale ?? 1) + .82 * (movement?.lift.value ?? 0));
-    const materialMotion = press?.held ? 1 : movement?.lensMotion ?? Math.min(1, Math.max(0, (lensScale - 1) / .18));
+    const materialMotion = press?.held ? Number(touchFeedback) : movement?.lensMotion ?? Math.min(1, Math.max(0, (lensScale - 1) / .18));
     const motion = reducedMotion.matches ? 0 : materialMotion;
     const flex = reducedMotion.matches ? 0 : Math.min(1, Math.max(0, press?.flex?.value ?? movement?.flex ?? 0));
     indicator.toggleAttribute('data-nav-moving', motion > .025);
@@ -379,6 +401,13 @@ export function mountNavigationBar(bar, {
       lightPointer = null;
     }
     if (lens) {
+      if (lightGroup) {
+        const strength = lightPointer && !contrast.matches ? glow : 0;
+        if (strength || sharedExposure) lightGroup.publish(bar, lightPointer?.focus, strength);
+        sharedExposure = strength;
+      }
+      const neighbor = touchFeedback && !lightPointer && glassLightAt(bar, groupLight);
+      const neighborFocus = neighbor && groupLight.point;
       const visible = !contrast.matches && lens.draw({
         activeRect,
         dark: document.documentElement.dataset.theme === 'dark',
@@ -388,14 +417,15 @@ export function mountNavigationBar(bar, {
         glow,
         scaleX: barScaleX,
         scaleY: barScaleY,
-        focus: lightPointer?.focus,
+        focus: lightPointer?.focus ?? neighborFocus,
         trail: lightPointer?.trail,
-        focusStrength: lightPointer ? glow : 0,
+        focusStrength: lightPointer ? glow : neighbor?.strength ?? 0,
         trailStrength: lightPointer ? glow * lightPointer.travel : 0,
       });
       canvas.style.visibility = visible ? 'visible' : 'hidden';
       bar.toggleAttribute('data-glass-renderer', visible);
       bar.toggleAttribute('data-glass-content', visible && lens.contentRendered);
+      if (visible) onFrame?.(canvas);
     }
     if (glow && !bar.hasAttribute('data-glass-renderer')) bar.style.setProperty('--nav-interaction-glow', glow.toFixed(3));
     else bar.style.removeProperty('--nav-interaction-glow');
@@ -434,7 +464,7 @@ export function mountNavigationBar(bar, {
   }, { signal });
   bar.addEventListener('pointerover', event => {
     const tab = event.target.closest(itemSelector);
-    if (press || bar.dataset.navInput === 'touch' || event.pointerType !== 'mouse' ||
+    if (!touchFeedback || press || bar.dataset.navInput === 'touch' || event.pointerType !== 'mouse' ||
         !tabs.includes(tab) || tab === previewTab || tab.contains(event.relatedTarget)) return;
     if (selectOnHover) {
       pulseBar(22);
@@ -502,7 +532,7 @@ export function mountNavigationBar(bar, {
     press.clientX = press.startX;
     press.clientY = press.startY;
     press.entry = press.tab === activeTab() ? null : { left, startedAt: performance.now() };
-    press.lensMotion = 1;
+    press.lensMotion = Number(touchFeedback);
     press.position = { value: left, velocity };
     press.width = { value: width, velocity: 0 };
     press.height = { value: height, velocity: 0 };
@@ -521,7 +551,7 @@ export function mountNavigationBar(bar, {
   }
 
   function trackGrip() {
-    if (!press.dragging && press.tab !== activeTab()) {
+    if (!press.dragging && (standardGeometry || press.tab !== activeTab())) {
       press.target = press.tab.offsetLeft;
       return;
     }
@@ -572,12 +602,12 @@ export function mountNavigationBar(bar, {
     const compression = Math.tanh(braking * .30);
     const lensWidth = tabWidth * (radioGroup ? 1.25 : 1.31);
     const base = getComputedStyle(indicator);
-    const heldWidth = uniformHeldScale || lensWidth / Math.max(parseFloat(base.width), 1);
     const visualWidth = lensWidth * barScaleX;
     const baseHeight = Math.max(parseFloat(base.height), 1);
-    const heldHeight = heldHeightRatio > 0
+    const heldHeight = !touchFeedback ? 1 : heldHeightRatio > 0
       ? bar.offsetHeight * heldHeightRatio / baseHeight
       : uniformHeldScale || visualWidth / (1.78 * baseHeight * barScaleY);
+    const heldWidth = !touchFeedback ? 1 : standardGeometry ? heldHeight : uniformHeldScale || lensWidth / Math.max(parseFloat(base.width), 1);
     const compressing = compression > brake.value && brake.velocity >= 0;
     stepSpring(brake, compression, springSeconds, compressing ? 16 : 7.5, compressing ? 28 : 10.5);
     stepSpring(width, heldWidth, springSeconds, 17, 22);
@@ -632,6 +662,7 @@ export function mountNavigationBar(bar, {
     const tab = event.target.closest(itemSelector);
     if (press || !tabs.includes(tab)) return;
     lastPointerType = event.pointerType;
+    if (!draggable && !touchFeedback) return;
     tab.setPointerCapture(event.pointerId);
     press = {
       id: event.pointerId,
@@ -641,13 +672,15 @@ export function mountNavigationBar(bar, {
       startY: event.clientY,
       clientY: event.clientY,
       dragging: false,
-      timer: setTimeout(grip, 105),
+      timer: draggable ? setTimeout(grip, 105) : undefined,
     };
+    if (!draggable) pulseBar(18, true);
     schedule();
   }, { signal });
   bar.addEventListener('pointermove', event => {
     if (event.pointerId !== press?.id) return;
-    if (!press.held && Math.abs(event.clientX - press.startX) < 3) return;
+    if (!draggable) return;
+    if (!press.held && Math.hypot(event.clientX - press.startX, event.clientY - press.startY) < 3) return;
     if (!press.held) grip();
     press.clientX = event.clientX;
     press.clientY = event.clientY;
@@ -663,6 +696,7 @@ export function mountNavigationBar(bar, {
       if (event.pointerId !== press?.id) return;
       if (type === 'pointerup' && press.held) {
         press.clientX = event.clientX;
+        press.clientY = event.clientY;
         trackGrip();
       }
       finishPress(type === 'pointerup');
@@ -705,6 +739,7 @@ export function mountNavigationBar(bar, {
   window.visualViewport?.addEventListener('resize', schedule, { passive: true, signal });
   window.visualViewport?.addEventListener('scroll', schedule, { passive: true, signal });
   contrast.addEventListener('change', schedule, { signal });
+  bar.addEventListener('cg-glass-change', schedule, { signal });
   reducedMotion.addEventListener('change', () => {
     if (reducedMotion.matches) {
       movement = null;
@@ -715,6 +750,7 @@ export function mountNavigationBar(bar, {
       barSpring.velocity = 0;
       barShift.value = 0;
       barShift.velocity = 0;
+      verticalShift.value = verticalShift.velocity = 0;
       barTime = null;
     } else if (press?.held) {
       wakeBar();
@@ -724,7 +760,10 @@ export function mountNavigationBar(bar, {
   resize.observe(bar);
   if (lens) {
     resize.observe(backdrop);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    theme.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-cg-glass-level'],
+    });
     theme.observe(backdrop, { attributes: true, attributeFilter: ['class', 'style'] });
     canvas.addEventListener('webglcontextlost', schedule, { signal });
     document.fonts?.addEventListener('loadingdone', () => {
@@ -732,11 +771,25 @@ export function mountNavigationBar(bar, {
       schedule();
     }, { signal });
   }
-  setActive(activeTab());
-  schedule();
+  function updateItems() {
+    const visible = items.filter(item => !item.hidden);
+    if (!visible.length) return;
+    finishPress(false);
+    tabs = visible;
+    movement = null;
+    indicator.style.removeProperty('--nav-scale');
+    bar.style.setProperty('--nav-natural-width', `${tabs.length * itemWidth + outerSpacing}px`);
+    setActive(activeTab());
+  }
+  const visibility = new MutationObserver(updateItems);
+  for (const item of items) visibility.observe(item, { attributeFilter: ['hidden'] });
+  updateItems();
 
   return () => {
     lifetime.abort();
+    leaveGroup?.();
+    clearGlassShadow(bar);
+    visibility.disconnect();
     cancelAnimationFrame(scrollFrame);
     if (press) {
       clearTimeout(press.timer);
@@ -745,7 +798,8 @@ export function mountNavigationBar(bar, {
     cancelAnimationFrame(frame);
     resize.disconnect();
     theme.disconnect();
-    lens?.destroy();
+    lens?.destroy({ loseContext: !renderCanvas });
+    bar.removeAttribute('data-nav-drag');
     bar.removeAttribute('data-glass-renderer');
     bar.removeAttribute('data-glass-content');
     bar.style.removeProperty('--nav-bar-scale');
