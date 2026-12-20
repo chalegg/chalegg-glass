@@ -1,22 +1,25 @@
+import { createGlassPulse } from './glass-pulse.js';
 import { createRoundLens } from './round-lens.js';
 import { glassRadius, observeGlassSettings, resolveGlassBackdrop } from './glass-settings.js';
 import { glassLightAt, releaseGlassPull, setGlassPull } from './glass-interaction.js';
 import { clearGlassShadow } from './glass-shadow.js';
 
-export function mountGlassSurface(card, { backdrop = resolveGlassBackdrop(card), backdropBounds, scrollSource, formation, lightGroup, interactive = false, touchFeedback, draggable = false, renderCanvas, onFrame } = {}) {
+export function mountGlassSurface(card, { backdrop = resolveGlassBackdrop(card), backdropBounds, scrollSource, formation, lightGroup, interactive = false, touchFeedback, draggable = false, renderCanvas, onFrame, tapRipple = true, maxDpr = 2, opticalTarget } = {}) {
   const localFeedback = touchFeedback ?? interactive;
   const canvas = renderCanvas ?? document.createElement('canvas');
   canvas.removeAttribute('style');
   canvas.className = 'cg-display-card-lens';
   canvas.setAttribute('aria-hidden', 'true');
   canvas.hidden = true;
-  const lens = backdrop && createRoundLens(canvas, backdrop, { backdropBounds, projectedSurface: Boolean(formation || draggable || localFeedback) });
+  const lens = backdrop && createRoundLens(canvas, backdrop, { backdropBounds, owner: card, projectedSurface: Boolean(formation || draggable || localFeedback), maxDpr });
   if (lens) card.prepend(canvas);
 
   const lifetime = new AbortController();
   const listener = { signal: lifetime.signal };
   const contrast = matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const pulse = localFeedback && tapRipple && lens ? createGlassPulse(motion) : null;
+  const acceptsContact = target => !opticalTarget || Boolean(target.closest?.(opticalTarget));
   const resize = new ResizeObserver(schedule);
   const theme = new MutationObserver(schedule);
   const themeRoot = card.closest('[data-theme]') || document.documentElement;
@@ -27,6 +30,8 @@ export function mountGlassSurface(card, { backdrop = resolveGlassBackdrop(card),
   let dragged = false;
   let skipClick = false;
   let externalContact = false;
+  let hovering = false;
+  const direct = localFeedback && !formation;
   let exposure = 0;
   let exposureTime = 0;
   let groupLight;
@@ -57,7 +62,7 @@ export function mountGlassSurface(card, { backdrop = resolveGlassBackdrop(card),
       rounded += (Math.min(box.width, box.height) / 2 - rounded) * roundness;
     }
     const radius = Math.max(0, rounded - parseFloat(style.borderTopWidth));
-    const target = localFeedback && (pointer !== undefined || externalContact) ? .66 : 0;
+    const target = localFeedback && (pointer !== undefined || externalContact) ? (hovering && pointer === undefined ? .28 : .66) : 0;
     let localLight;
     if (exposure || target) {
       exposure += (target - exposure) * -Math.expm1(-Math.min(40, time - exposureTime) / (target > exposure ? 45 : 165));
@@ -69,8 +74,11 @@ export function mountGlassSurface(card, { backdrop = resolveGlassBackdrop(card),
       if (exposure !== target) schedule();
     }
     const light = localLight ?? (touchFeedback === false ? undefined : glassLightAt(card, groupLight));
+    const optical = pulse?.sample(card.getBoundingClientRect(), time);
+    if (optical) schedule();
     const rendered = lens.draw(themeRoot.dataset.theme === 'dark', radius, undefined, {
-      formation: progress, focus: light?.point, focusStrength: light?.strength,
+      glow: exposure, formation: progress, optical, focus: light?.point, focusStrength: light?.strength,
+      trail: light?.trail, trailStrength: light?.trailStrength,
     });
     canvas.hidden = !rendered;
     card.toggleAttribute('data-glass-renderer', rendered);
@@ -91,14 +99,15 @@ export function mountGlassSurface(card, { backdrop = resolveGlassBackdrop(card),
       const dx = focus.x - start.x;
       const dy = focus.y - start.y;
       if (draggable && Math.hypot(dx, dy) > 6) dragged = true;
-      if (!motion.matches && (dragged || (localFeedback && !formation))) {
+      if (!motion.matches && (dragged || (draggable && direct))) {
         setGlassPull(card, dragged ? dx : 0, dragged ? dy : 0, localFeedback ? 1.045 : 1);
       }
       schedule();
     }
     card.addEventListener('pointerdown', event => {
-      if (pointer !== undefined || !event.isPrimary || event.button !== 0) return;
+      if (pointer !== undefined || !event.isPrimary || event.button !== 0 || !acceptsContact(event.target)) return;
       pointer = event.pointerId;
+      hovering = externalContact = false;
       dragged = skipClick = false;
       start = { x: event.clientX, y: event.clientY };
       exposureTime = performance.now();
@@ -111,6 +120,7 @@ export function mountGlassSurface(card, { backdrop = resolveGlassBackdrop(card),
       if (event.type !== 'blur' && pointer !== event.pointerId) return;
       pointer = undefined;
       skipClick = dragged && event.type === 'pointerup';
+      start = undefined;
       releaseGlassPull(card);
       schedule();
     };
@@ -122,6 +132,23 @@ export function mountGlassSurface(card, { backdrop = resolveGlassBackdrop(card),
       skipClick = false;
     }, { ...listener, capture: true });
   }
+  if (localFeedback) {
+    card.addEventListener('pointermove', event => {
+      if (pointer !== undefined || event.pointerType !== 'mouse' || !direct) return;
+      const point = acceptsContact(event.target) ? { x: event.clientX, y: event.clientY, hover: true } : null;
+      card.dispatchEvent(new CustomEvent('cg-glass-contact', { detail: point }));
+    }, { ...listener, passive: true });
+    card.addEventListener('pointerleave', () => {
+      if (pointer === undefined && direct) card.dispatchEvent(new CustomEvent('cg-glass-contact', { detail: null }));
+    }, listener);
+    if (pulse) card.addEventListener('click', event => {
+      if (!acceptsContact(event.target) || event.target.matches?.('input[type="range"]')) return;
+      const box = event.target.getBoundingClientRect?.() ?? card.getBoundingClientRect();
+      pulse.start(event.detail ? event.clientX : box.left + box.width / 2,
+                  event.detail ? event.clientY : box.top + box.height / 2);
+      schedule();
+    }, { ...listener, capture: true });
+  }
   if (localFeedback) card.addEventListener('cg-glass-contact', event => {
     const point = event.detail;
     if (point) {
@@ -129,6 +156,7 @@ export function mountGlassSurface(card, { backdrop = resolveGlassBackdrop(card),
       focus = point;
     }
     externalContact = Boolean(point);
+    hovering = Boolean(point?.hover);
     schedule();
   }, listener);
 

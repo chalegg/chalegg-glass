@@ -3,7 +3,7 @@ import { releaseGlassPull, setGlassPull } from './glass-interaction.js';
 import { stepSpring } from './navigation-bar.js';
 
 export function mountGlassPopover(anchor, panel, options = {}) {
-  const { corner, longPress = 340, draggable = false, touchFeedback = true } = options;
+  const { corner, longPress = 340, draggable = true, touchFeedback = true, dismissOnOutsideRelease = true } = options;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const controller = new AbortController();
   const { signal } = controller;
@@ -15,6 +15,7 @@ export function mountGlassPopover(anchor, panel, options = {}) {
   let open = false;
   let press;
   let candidate;
+  let panelRestBox;
   let ignoreClickUntil = 0;
   anchor.setAttribute('data-glass-trigger', '');
   if (corner) panel.dataset.glassCorner = corner;
@@ -45,6 +46,7 @@ export function mountGlassPopover(anchor, panel, options = {}) {
     panel.style.removeProperty('transform');
     panel.style.removeProperty('border-radius');
     panel.hidden = !open;
+    if (open && !press?.moved) panelRestBox = panel.getBoundingClientRect();
     showAnchor(!open);
     panel.dispatchEvent(new Event('cg-glass-change'));
   }
@@ -84,6 +86,7 @@ export function mountGlassPopover(anchor, panel, options = {}) {
       const face = next ? anchor.querySelector('.cg-round-face') ?? anchor : anchor;
       const from = face.getBoundingClientRect();
       const to = panel.getBoundingClientRect();
+      if (next) panelRestBox = to;
       if (!from.width || !from.height || !to.width || !to.height) finishMotion();
       else {
         const anchorRadius = getComputedStyle(anchor).borderTopLeftRadius;
@@ -124,11 +127,11 @@ export function mountGlassPopover(anchor, panel, options = {}) {
   function follow(event) {
     const x = event.clientX;
     const y = event.clientY;
-    const box = press.panelBox ?? panel.getBoundingClientRect();
+    const box = press.panelBox ?? panelRestBox ?? panel.getBoundingClientRect();
     const outside = !inside(box, x, y);
-    if (outside && draggable && !animation && !motion.matches) {
-      const dx = x - Math.min(box.right, Math.max(box.left, x));
-      const dy = y - Math.min(box.bottom, Math.max(box.top, y));
+    if (draggable && !motion.matches) {
+      const dx = x - press.x;
+      const dy = y - press.y;
       setGlassPull(panel, dx, dy, touchFeedback ? 1.015 : 1);
     } else releaseGlassPull(panel);
     if (touchFeedback) contact({ x, y });
@@ -149,7 +152,8 @@ export function mountGlassPopover(anchor, panel, options = {}) {
     const box = (fromAnchor ? anchor : panel).getBoundingClientRect();
     const target = fromAnchor ? anchor : event.target;
     target.setPointerCapture(event.pointerId);
-    press = { id: event.pointerId, box, target, fromAnchor, x: event.clientX, y: event.clientY };
+    press = { id: event.pointerId, box, target, fromAnchor, panelBox: fromAnchor ? undefined : box, x: event.clientX, y: event.clientY };
+    if (open && touchFeedback) contact({ x: press.x, y: press.y });
     if (fromAnchor && !open && longPress !== false) press.timer = setTimeout(() => {
       press.held = true;
       setOpen(true, false, false);
@@ -168,9 +172,9 @@ export function mountGlassPopover(anchor, panel, options = {}) {
     }
     if (!open || !(press.held || !press.fromAnchor)) return;
     if (!press.held && !press.moved && Math.hypot(x - press.x, y - press.y) < 7) return;
-    press.moved ||= Math.hypot(x - press.x, y - press.y) >= 7;
+    press.moved ||= Math.hypot(x - press.x, y - press.y) >= (press.held ? 1 : 7);
     if (!press.moved) return;
-    if (!animation && !press.panelBox) press.panelBox = panel.getBoundingClientRect();
+    press.panelBox ??= animation ? panelRestBox : panel.getBoundingClientRect();
     follow(event);
   }, { signal });
 
@@ -184,6 +188,12 @@ export function mountGlassPopover(anchor, panel, options = {}) {
     clearContact();
     if (ended.held || ended.cancelled || ended.moved || event.type !== 'pointerup') {
       ignoreClickUntil = performance.now() + 500;
+    }
+    if (dismissOnOutsideRelease && open && !selected &&
+        (event.type !== 'pointerup' && (ended.held || ended.moved) ||
+        event.type === 'pointerup' && ended.moved && !inside(ended.panelBox ?? panelRestBox ?? panel.getBoundingClientRect(), event.clientX, event.clientY))) {
+      setOpen(false, true);
+      return;
     }
     if (selected) selected.click();
     else if (ended.held && open && event.type === 'pointerup') focusables()[0]?.focus({ preventScroll: true });

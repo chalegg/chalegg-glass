@@ -154,6 +154,27 @@ vec4 renderNavigationSurface(vec2 pixel, vec2 uv, vec2 resolution, vec4 shape, f
   vec2 lightRange = vec2(max(opticalHeight * 1.15, shape.z * 0.28), opticalHeight * 1.2);
   surface = glassInteractionLight(surface, pixel, u_focus, u_trail,
     u_focusStrength, u_trailStrength, lightRange);
+#ifdef CHALEGG_OPTICAL_PULSE
+  float t = u_optical.z;
+  if (t < 1.0) {
+    vec2 center = shape.xy + u_optical.xy * shape.zw;
+    float expand = 1.0 - pow(1.0 - t, 2.15);
+    vec2 reach = mix(lightRange * 0.32, max(lightRange * 1.20, shape.zw * 0.79), expand * u_optical.w);
+    float energy = smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.20, 1.0, t));
+    vec3 original = surface;
+    vec3 exposed = glassInteractionLight(original, pixel, center, center, energy * 1.55, 0.0, reach);
+    // Keep the scene's hue and enough headroom for chroma on very pale glass.
+    // Using a white wash here would remove the violet/pink chroma on the toolbar.
+    vec2 distance = (pixel - center) / reach;
+    float strength = energy * exp(-dot(distance, distance));
+    float luminance = glassMaterialLuminance(original);
+    vec3 chroma = (original - luminance) * (1.0 + 0.34 * strength);
+    float maxChroma = max(chroma.r, max(chroma.g, chroma.b));
+    float exposedLuminance = glassMaterialLuminance(exposed);
+    float keptLuminance = max(luminance, min(exposedLuminance, 0.998 - maxChroma));
+    surface = clamp(keptLuminance + chroma, 0.0, 1.0);
+  }
+#endif
   // A small amount of transmission loss leaves headroom for the white specular lobe in SDR.
   float brightTransmission = smoothstep(0.67, 0.98, glassMaterialLuminance(surface));
   surface *= 1.0 - 0.026 * brightTransmission * (1.0 - colorful);

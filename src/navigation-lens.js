@@ -27,6 +27,8 @@ uniform float u_motion;
 uniform float u_flex;
 uniform float u_pulse;
 uniform float u_glow;
+uniform float u_liveNavOptics;
+uniform float u_holdExposure;
 out vec4 color;
 ${glassInteractionUniforms}
 
@@ -53,6 +55,7 @@ vec3 sampleUnderlay(vec2 uv, float clarity, float contour) {
   vec3 backdrop = rail.a > 0.995 && clarity == 0.0 ? vec3(0.0) : textureLod(u_image, sourceUV, 0.0).rgb;
   vec3 underlay = rail.rgb + (1.0 - rail.a) * backdrop;
   float availableLight = smoothstep(0.01, 0.48, max(backdrop.r, max(backdrop.g, backdrop.b)));
+  availableLight = max(availableLight, 0.78 * u_liveNavOptics * u_motion);
   vec3 transmitted = mix(underlay, backdrop, clarity * availableLight * rail.a);
   // Keep the sampled rail silhouette legible through the curved glass over a bright backdrop.
   float railContour = rail.a * (1.0 - smoothstep(0.82, 0.99, rail.a));
@@ -114,6 +117,7 @@ void main() {
     * dispersionEdge * (u_motion * u_profile.z) / u_resolution;
   // Preserve the rendered rail's contrast where the capsule refracts its edge.
   float clarity = u_glow * mix(0.065, mix(0.23, 0.04, bevel * (1.0 - u_dark)), u_motion);
+  clarity = max(clarity, (0.56 + 0.19 * (1.0 - bevel)) * u_liveNavOptics * u_motion);
   float contour = 0.28 * bevel * u_motion * (1.0 - u_dark);
   vec3 transmission = vec3(0.0);
   if (u_motion > 0.0) {
@@ -203,7 +207,7 @@ void main() {
     rim += (glint + 0.08) * gain * (1.0 - outside) * vec3(0.92, 0.97, 1.0);
     rim += (outerLight - vec3(outside)) * 0.25;
     rim += (1.0 - clamp(rim, 0.0, 1.0)) * (glint * 0.48 * gain) * mix(vec3(0.60), outerLight, 0.66);
-    surface = mix(surface, rim, edge * u_motion * u_profile.w * mix(0.64, 0.60, outside));
+    surface = mix(surface, rim, clamp(edge * u_motion * u_profile.w * mix(0.64, 0.60, outside) * (1.0 + 0.48 * u_liveNavOptics), 0.0, mix(1.0, 0.94, u_liveNavOptics)));
     // Keep the contour visible against a bright scene even where the lens extends beyond the rail.
     float contact = exp(-pow((selectedDistance + 0.42) / 1.12, 2.0));
     float contactContrast = mix(rail.a * 0.38, 0.10 + rail.a * 0.04, outside);
@@ -214,10 +218,21 @@ void main() {
     float edgeDepth = max(0.0, -selectedDistance) / u_density;
     vec3 sharedRim = lightGlassBevel(surface, environment, normal, edgeDepth,
       1.7 + 0.055 * min(2.0 * selectedRadius / u_density, 62.0), pixel - normal * selectedDistance);
-    surface = mix(surface, sharedRim, u_motion * u_profile.w * 0.36);
+    surface = mix(surface, sharedRim, u_motion * u_profile.w * mix(0.36, 0.53, u_liveNavOptics));
   }
   surface += edge * 0.006 * (1.0 - u_motion);
 
+  // Lift luminance of the transmitted scene independently from saturation.
+  // Do not lift the pixels behind/around the capsule or the label ink.
+  float gripLight = u_liveNavOptics * u_holdExposure * smoothstep(0.06, 0.80, u_motion);
+  if (gripLight > 0.001) {
+    float Y = luminance(surface);
+    vec2 focusDelta = (pixel - u_focus) / max(vec2(selectedHalf.x * 0.82, selectedHalf.y * 1.2), vec2(1.0));
+    float local = 0.82 + 0.18 * exp(-dot(focusDelta, focusDelta));
+    float lift = (0.058 + 0.21 * sqrt(clamp(Y, 0.0, 1.0))) * (1.0 - clamp(Y, 0.0, 1.0));
+    float room = max(0.0, 0.998 - max(surface.r, max(surface.g, surface.b)));
+    surface += vec3(min(room, gripLight * lift * local));
+  }
   // Keep ink colors independent of the glass exposure.
   vec4 glass = mix(rail, vec4(clamp(surface, 0.0, 1.0), 1.0),
     selectedCoverage * mix(0.94, 1.0, u_motion));
@@ -264,7 +279,7 @@ export function createNavigationLens(canvas, backdrop, onContentReady, backdropB
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const uniforms = Object.fromEntries(
-    ['neutralRim', 'resolution', 'crop', 'bar', 'railRadius', 'selected', 'dark', 'density', 'motion', 'flex', 'pulse', 'glow', 'ink', 'hasInk', 'baseInk', 'blueInk', 'rail', 'renderRail', 'focus', 'trail', 'focusStrength', 'trailStrength', 'material_blur', 'material_tint', 'profile', 'profile_tint']
+    ['neutralRim', 'resolution', 'crop', 'bar', 'railRadius', 'selected', 'dark', 'density', 'motion', 'flex', 'pulse', 'glow', 'liveNavOptics', 'holdExposure', 'ink', 'hasInk', 'baseInk', 'blueInk', 'rail', 'renderRail', 'focus', 'trail', 'focusStrength', 'trailStrength', 'material_blur', 'material_tint', 'profile', 'profile_tint']
       .map(name => [name, gl.getUniformLocation(program, 'u_' + name)]),
   );
   const icons = [...canvas.parentElement.querySelectorAll('svg[data-nav-icon]')].map(element => {
@@ -352,7 +367,7 @@ export function createNavigationLens(canvas, backdrop, onContentReady, backdropB
   return {
     invalidateInk() { inkLayout = undefined; },
     get contentRendered() { return contentRendered; },
-    draw({ activeRect, dark, motion, flex = 0, pulse = 0, glow = 0, scaleX = 1, scaleY = 1,
+    draw({ activeRect, dark, motion, flex = 0, pulse = 0, glow = 0, holdExposure = 0, scaleX = 1, scaleY = 1,
       focus, trail, focusStrength = 0, trailStrength = 0 }) {
       if (!canvas.getClientRects().length) return false;
       const imageWidth = canvasBackdrop ? backdrop.width : backdrop.naturalWidth;
@@ -494,6 +509,8 @@ export function createNavigationLens(canvas, backdrop, onContentReady, backdropB
       gl.uniform1f(uniforms.flex, flex);
       gl.uniform1f(uniforms.pulse, pulse);
       gl.uniform1f(uniforms.glow, glow);
+      gl.uniform1f(uniforms.liveNavOptics, Number(holdExposure > 0));
+      gl.uniform1f(uniforms.holdExposure, holdExposure);
       const focusPixel = focus ? [(focus.x - box.left) * pixelsPerX, (focus.y - box.top) * pixelsPerY] : [-10000, -10000];
       const trailPixel = trail ? [(trail.x - box.left) * pixelsPerX, (trail.y - box.top) * pixelsPerY] : [-10000, -10000];
       gl.uniform2f(uniforms.focus, focusPixel[0], focusPixel[1]);

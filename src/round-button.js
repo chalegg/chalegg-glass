@@ -1,3 +1,5 @@
+import { createGlassPulse } from './glass-pulse.js';
+import {createGestureFlex} from './glass-velocity.js';
 import { createRoundLens } from './round-lens.js';
 import { glassRadius, observeGlassSettings, resolveGlassBackdrop } from './glass-settings.js';
 import { glassLightAt } from './glass-interaction.js';
@@ -16,7 +18,7 @@ function spring(value, target, velocity, seconds, damping, frequency) {
 }
 
 export function mountRoundGlassButton(button, { backdrop = resolveGlassBackdrop(button), backdropBounds, input = 'auto', radius = 0,
-  draggable = radius === 0 && input !== 'mouse', lightGroup, renderCanvas, onFrame, touchFeedback = true } = {}) {
+  draggable = radius === 0 && input !== 'mouse', lightGroup, renderCanvas, onFrame, touchFeedback = true, tapRipple = true, velocityFeedback = true, maxDpr = 2 } = {}) {
   const face = button.querySelector('.cg-round-face');
   const lifetime = new AbortController();
   const listener = { signal: lifetime.signal };
@@ -29,7 +31,7 @@ export function mountRoundGlassButton(button, { backdrop = resolveGlassBackdrop(
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.visibility = 'hidden';
   face.prepend(canvas);
-  const lens = backdrop && createRoundLens(canvas, backdrop, { backdropBounds, owner: button });
+  const lens = backdrop && createRoundLens(canvas, backdrop, { backdropBounds, owner: button, maxDpr });
   const size = new ResizeObserver(schedule);
   const theme = new MutationObserver(schedule);
   let frame = 0;
@@ -41,6 +43,8 @@ export function mountRoundGlassButton(button, { backdrop = resolveGlassBackdrop(
   let origin;
   let dragTimer;
   let drag;
+  const kinetics = velocityFeedback ? createGestureFlex() : null;
+  const clickLight = lens && touchFeedback && tapRipple ? createGlassPulse(motion) : null;
   let focusPoint;
   let focusClient;
   let trailPoint;
@@ -78,7 +82,10 @@ export function mountRoundGlassButton(button, { backdrop = resolveGlassBackdrop(
       const neighbor = pointer === null ? glassLightAt(face, groupLight) : null;
       const neighboring = touchFeedback && neighbor?.strength > exposure;
       const lensRadius = glassRadius(button, radius || Math.min(face.clientWidth, face.clientHeight) / 2);
+      const optical = clickLight?.sample(button.getBoundingClientRect(), time);
+      if (optical && !contrast.matches) schedule();
       const rendered = !contrast.matches && lens.draw(dark, lensRadius, drag?.transform, {
+        glow: outwardExposure, optical,
         focus: neighboring ? neighbor.point : focusPoint,
         trail: trailPoint,
         focusStrength: neighboring ? neighbor.strength : exposure,
@@ -131,9 +138,9 @@ export function mountRoundGlassButton(button, { backdrop = resolveGlassBackdrop(
       face.style.setProperty('--cg-round-drag-transform', `scale(${drag.scale.value})`);
     }
     // Long pulls keep moving the button, but each extra pixel moves it less.
-    const travel = drag.resistanceLength * Math.log1p(distance * .0273 / drag.resistanceLength);
+    const travel = drag.resistanceLength * Math.log1p(distance * .62 / drag.resistanceLength);
     drag.targetX = distance ? .6 * dx * travel / distance : 0;
-    drag.targetY = distance ? .2 * dy * travel / distance : 0;
+    drag.targetY = distance ? .6 * dy * travel / distance : 0;
     schedule();
   }
 
@@ -146,8 +153,8 @@ export function mountRoundGlassButton(button, { backdrop = resolveGlassBackdrop(
     const speed = Math.hypot(drag.x.velocity, drag.y.velocity);
     const lag = Math.hypot(targetX - drag.x.value, targetY - drag.y.value);
     const targetDistance = Math.hypot(targetX, targetY);
-    const leftPull = Math.max(0, -targetX);
-    const upPull = Math.max(0, -targetY);
+    const leftPull = Math.abs(targetX);
+    const upPull = Math.abs(targetY);
     // Equal pulls stay round. A small neutral zone keeps finger jitter from switching axes.
     const bias = (leftPull - upPull) / Math.max(targetDistance, .001);
     const axis = Math.sign(bias) * Math.max(0, Math.abs(bias) - .05) / .95;
@@ -156,9 +163,10 @@ export function mountRoundGlassButton(button, { backdrop = resolveGlassBackdrop(
     const heldStretch = axis * .119 * tension / (.34 + tension);
     const stretch = heldStretch + axis * Math.min(.028, speed * .000105 + lag * .00084);
     drag.stretch = spring(drag.stretch.value, stretch, drag.stretch.velocity, seconds, 14, 22);
-    const scaleTarget = returning || !touchFeedback ? 1 : 1.30;
+    const scaleTarget = returning || !touchFeedback ? 1 : 1.12;
     drag.scale = spring(drag.scale.value, scaleTarget, drag.scale.velocity, seconds, 13, 19);
-    const settled = lag < .14 && speed < 2 && Math.abs(drag.scale.value - scaleTarget) < .002 &&
+    const kineticShape = kinetics?.step(time, !returning);
+    const settled = !kineticShape?.moving && lag < .14 && speed < 2 && Math.abs(drag.scale.value - scaleTarget) < .002 &&
       Math.abs(drag.stretch.value - heldStretch) < .002 && Math.abs(drag.scale.velocity) + Math.abs(drag.stretch.velocity) < .03;
     if (settled) {
       if (returning) {
@@ -172,8 +180,8 @@ export function mountRoundGlassButton(button, { backdrop = resolveGlassBackdrop(
     }
     const horizontal = Math.min(.24, Math.max(0, drag.stretch.value));
     const vertical = Math.min(.24, Math.max(0, -drag.stretch.value));
-    const a = drag.scale.value * (1 + horizontal - vertical * .70);
-    const d = drag.scale.value * (1 + vertical - horizontal * .70);
+    const a = drag.scale.value * (1 + horizontal - vertical * .70) * (kineticShape?.x ?? 1);
+    const d = drag.scale.value * (1 + vertical - horizontal * .70) * (kineticShape?.y ?? 1);
     drag.transform = { a, b: 0, c: 0, d };
     face.style.setProperty('--cg-round-drag-transform',
       `matrix(${a}, 0, 0, ${d}, ${drag.x.value}, ${drag.y.value})`);
@@ -243,6 +251,7 @@ export function mountRoundGlassButton(button, { backdrop = resolveGlassBackdrop(
   }, listener);
   if (draggable) window.addEventListener('pointermove', event => {
     if (event.pointerId !== origin?.id) return;
+    kinetics?.move(event.clientX, event.clientY);
     origin.x = event.clientX;
     origin.y = event.clientY;
     aim(event);
@@ -260,8 +269,9 @@ export function mountRoundGlassButton(button, { backdrop = resolveGlassBackdrop(
     if (drag) clearDrag();
     pointer = event.pointerId;
     pressedAt = performance.now();
-    if (draggable && touch && !motion.matches) {
+    if (draggable && !motion.matches && !button.hasAttribute('data-glass-trigger')) {
       origin = { id: pointer, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY };
+      kinetics?.start(event.clientX, event.clientY, Math.min(button.offsetWidth, button.offsetHeight));
       dragTimer = setTimeout(aimDrag, 125);
     }
     aim(event);
@@ -302,8 +312,11 @@ export function mountRoundGlassButton(button, { backdrop = resolveGlassBackdrop(
     event.stopImmediatePropagation();
   }, { ...listener, capture: true });
   button.addEventListener('click', event => {
-    if (event.detail !== 0) return;
     const box = button.getBoundingClientRect();
+    clickLight?.start(event.detail ? event.clientX : box.left + box.width / 2,
+                     event.detail ? event.clientY : box.top + box.height / 2);
+    schedule();
+    if (event.detail !== 0) return;
     focusPoint = { x: .5, y: .5 };
     focusClient = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     face.style.removeProperty('--cg-round-x');

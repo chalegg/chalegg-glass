@@ -50,7 +50,7 @@ export function mountGlassCard(panel, options = {}) {
   const alreadyStyled = panel.classList.contains('cg-display-card');
   panel.classList.add('cg-display-card');
   configureGlass(panel, options);
-  const dispose = mountDisplayCard(panel, options);
+  const dispose = mountDisplayCard(panel, { interactive: true, draggable: true, ...options });
   return () => {
     dispose();
     if (!alreadyStyled) panel.classList.remove('cg-display-card');
@@ -58,7 +58,7 @@ export function mountGlassCard(panel, options = {}) {
 }
 
 export function mountGlassToolbar(toolbar, options = {}) {
-  const dispose = mountGlassFloatingPanel(toolbar, { shape: 'capsule', ...options });
+  const dispose = mountGlassFloatingPanel(toolbar, { shape: 'capsule', draggable: false, touchFeedback: true, opticalTarget: 'button:not(:disabled), [href]', ...options });
   const controller = new AbortController();
   const { signal } = controller;
   const priorRole = toolbar.getAttribute('role');
