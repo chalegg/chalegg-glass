@@ -9,3 +9,4 @@ export {
   mountGlassToolbar, mountGlassFloatingPanel, mountGlassCard,
 } from './glass-components.js';
 export { mountGlassMenu, mountGlassPopover } from './glass-overlay.js';
+export { createGestureFlex } from './glass-velocity.js';

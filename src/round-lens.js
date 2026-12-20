@@ -20,6 +20,9 @@ uniform bool u_menu_glass;
 uniform float u_menu_scene_top;
 uniform vec3 u_menu_ripple;
 uniform float u_formation;
+uniform float u_glow;
+#define CHALEGG_OPTICAL_PULSE
+uniform vec4 u_optical;
 
 out vec4 color;
 ${glassInteractionUniforms}
@@ -54,7 +57,7 @@ void main() {
   uv.y = 1.0 - uv.y;
   vec2 pixel = uv * u_surface_resolution;
   vec4 face = renderNavigationSurface(pixel, uv, u_surface_resolution,
-    vec4(vec2(0.0), u_surface_resolution), u_corner, 0.0, 0.0, u_formation);
+    vec4(vec2(0.0), u_surface_resolution), u_corner, 0.0, u_glow, u_formation);
   face.rgb += face.rgb * (face.a - face.rgb) * (0.14 * (1.0 - u_dark));
   vec3 material = face.rgb / max(face.a, 0.001);
   if (u_menu_glass) {
@@ -72,7 +75,7 @@ void main() {
   color = vec4(mix(texture(u_image, navigationSampleUV(uv)).rgb, material, face.a), 1.0);
 }`;
 
-export function createRoundLens(canvas, backdrop, { radius = 0, menuGlass = false, projectedSurface = menuGlass, backdropBounds, owner } = {}) {
+export function createRoundLens(canvas, backdrop, { radius = 0, menuGlass = false, projectedSurface = menuGlass, backdropBounds, owner, maxDpr = 2 } = {}) {
   const gl = canvas.getContext('webgl2', {
     alpha: menuGlass, premultipliedAlpha: false, antialias: false, depth: false,
   });
@@ -100,7 +103,7 @@ export function createRoundLens(canvas, backdrop, { radius = 0, menuGlass = fals
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const uniforms = Object.fromEntries(
     ['resolution', 'surface_resolution', 'crop', 'crop_cross', 'density', 'dark', 'corner', 'menu_scene_top', 'menu_ripple',
-      'focus', 'trail', 'focusStrength', 'trailStrength', 'material_blur', 'material_tint', 'profile', 'profile_tint', 'formation']
+      'glow', 'optical', 'focus', 'trail', 'focusStrength', 'trailStrength', 'material_blur', 'material_tint', 'profile', 'profile_tint', 'formation']
       .map(name => [name, gl.getUniformLocation(program, 'u_' + name)]),
   );
   gl.uniform1i(gl.getUniformLocation(program, 'u_menu_glass'), Number(menuGlass));
@@ -136,7 +139,7 @@ export function createRoundLens(canvas, backdrop, { radius = 0, menuGlass = fals
       const height = dynamic ? image.height : sourceHeight * cover;
       const left = image.left + (image.width - width) / 2;
       const top = image.top + (image.height - height) / 2;
-      const density = Math.min(devicePixelRatio || 1, 2);
+      const density = Math.min(devicePixelRatio || 1, maxDpr);
       const pixelWidth = Math.max(1, Math.round(canvas.clientWidth * density));
       const pixelHeight = Math.max(1, Math.round(canvas.clientHeight * density));
       if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
@@ -184,6 +187,9 @@ export function createRoundLens(canvas, backdrop, { radius = 0, menuGlass = fals
       gl.uniform2f(uniforms.trail, trail[0], trail[1]);
       gl.uniform1f(uniforms.focusStrength, interaction.focusStrength ?? 0);
       gl.uniform1f(uniforms.trailStrength, interaction.trailStrength ?? 0);
+      gl.uniform1f(uniforms.glow, interaction.glow ?? 0);
+      const pulse = interaction.optical;
+      gl.uniform4f(uniforms.optical, pulse?.x ?? 0, pulse?.y ?? 0, pulse?.progress ?? 1, pulse?.spread ?? 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return true;
     },

@@ -78,6 +78,7 @@ export function mountNavigationBar(bar, {
   const radioGroup = bar.getAttribute('role') === 'radiogroup';
   const itemSelector = radioGroup ? '[role="radio"]' : '[role="tab"]';
   const activeAttribute = radioGroup ? 'aria-checked' : 'aria-selected';
+  const liveGrip = touchFeedback;
   const standardGeometry = bar.dataset.navGeometry === 'standard';
   const items = [...bar.querySelectorAll(itemSelector)];
   let tabs = items.filter(item => !item.hidden);
@@ -100,6 +101,7 @@ export function mountNavigationBar(bar, {
   const verticalShift = { value: 0, velocity: 0 };
   let barTime = null;
   let barScaleX = 1;
+  let holdExposure = 0, holdExposureTime = null;
   let glow = 0;
   let glowUntil = 0;
   let pulseGlow = 0;
@@ -321,10 +323,16 @@ export function mountNavigationBar(bar, {
     frame = 0;
     if (!bar.getClientRects().length) {
       glow = glowUntil = 0;
+      holdExposure = 0; holdExposureTime = null;
       glowTime = null;
       if (sharedExposure) lightGroup.publish(bar, null, sharedExposure = 0);
       return;
     }
+    const heldTarget = liveGrip && touchFeedback && press?.held ? 1 : 0;
+    const exposureDt = holdExposureTime === null ? 16 : Math.min(46, Math.max(0, time - holdExposureTime));
+    holdExposure += (heldTarget - holdExposure) * -Math.expm1(-exposureDt / (heldTarget > holdExposure ? 68 : 170));
+    if (Math.abs(heldTarget - holdExposure) < .005) holdExposure = heldTarget;
+    holdExposureTime = holdExposure === heldTarget ? null : time;
     const pressGlow = touchFeedback && press ? (press.held ? .86 : .58) : 0;
     const glowTarget = feedbackStrength * Math.max(pressGlow, time < glowUntil ? pulseGlow : 0);
     const elapsed = glowTime === null ? 16 : Math.max(0, time - glowTime);
@@ -415,6 +423,7 @@ export function mountNavigationBar(bar, {
         flex,
         pulse: Math.max(0, pulse),
         glow,
+        holdExposure,
         scaleX: barScaleX,
         scaleY: barScaleY,
         focus: lightPointer?.focus ?? neighborFocus,
@@ -432,7 +441,7 @@ export function mountNavigationBar(bar, {
     const contentAnimating = bar.hasAttribute('data-glass-content') && tabs.some(tab =>
       tab.getAnimations({ subtree: true }).some(animation => animation.playState === 'running'));
     const glowAnimating = glowTime !== null && (time < glowUntil || glow !== glowTarget);
-    const animating = moving || holdingMotion || barTime !== null || glowAnimating || contentAnimating ||
+    const animating = holdExposureTime !== null || moving || holdingMotion || barTime !== null || glowAnimating || contentAnimating ||
       backdrop?.getAnimations().some(animation => animation.playState === 'running');
     settledOptics = !animating && !press && !motion && !glow && !contrast.matches;
     if (animating) schedule();
@@ -584,7 +593,7 @@ export function mountNavigationBar(bar, {
         press.entry = null;
       }
     } else if (press.dragging || tab === activeTab()) {
-      stepSpring(position, target, seconds * .90, 36, 38);
+      stepSpring(position, target, seconds * .90, liveGrip ? 41 : 36, liveGrip ? 47 : 38);
     } else {
       stepSpring(position, target, seconds * .90, 18, 24);
     }
@@ -672,7 +681,7 @@ export function mountNavigationBar(bar, {
       startY: event.clientY,
       clientY: event.clientY,
       dragging: false,
-      timer: draggable ? setTimeout(grip, 105) : undefined,
+      timer: draggable ? setTimeout(grip, liveGrip ? 85 : 105) : undefined,
     };
     if (!draggable) pulseBar(18, true);
     schedule();
