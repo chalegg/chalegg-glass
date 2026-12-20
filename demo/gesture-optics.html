@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chalegg Glass · 触点与弹性</title>
+<link rel="stylesheet" href="../src/glass-components.css">
+<link rel="stylesheet" href="./gesture-optics.css">
+<main id="stage">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <header><p>CHALEGG GLASS</p><h1>触点与弹性</h1><p>同一张画布承载折射、触点提亮和拖拽回弹。</p></header>
+  <div class="tools">
+    <button id="round" type="button" aria-label="光学按钮">✦</button>
+    <div id="toolbar" aria-label="播放工具">
+      <button type="button" aria-label="上一首">◀</button>
+      <button type="button" aria-label="播放">▶</button>
+      <button type="button" aria-label="下一首">▶|</button>
+    </div>
+  </div>
+  <div class="menu-example">
+    <button id="anchor" type="button" aria-label="灯光菜单">☀</button>
+    <div id="menu" hidden aria-label="灯光">
+      <button type="button" role="menuitem" data-color="soft">柔光</button>
+      <button type="button" role="menuitem" data-color="blue">夜蓝</button>
+      <button type="button" role="menuitem" data-color="warm">暖霞</button>
+    </div>
+  </div>
+  <output id="mode">当前灯光：柔光</output>
+</main>
+<script type="module" src="./gesture-optics.js"></script>
+</html>

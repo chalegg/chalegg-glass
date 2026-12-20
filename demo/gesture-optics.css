@@ -1,0 +1,21 @@
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#151c3b;color:#f4f0ff}
+*{box-sizing:border-box}
+body{margin:0}
+#stage{min-height:100svh;position:relative;display:grid;place-content:center;gap:18px;isolation:isolate;padding:95px 20px 60px}
+#scene{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+header{text-align:center;margin-bottom:12px}
+header p{margin:0;color:#e5dcff;font-size:14px}
+header p:first-child{font-size:11px;letter-spacing:.18em}
+h1{font-size:clamp(35px,7vw,68px);letter-spacing:-.03em;line-height:1.1;margin:10px 0 12px}
+.tools{display:flex;align-items:center;justify-content:center;gap:24px}
+button{font:inherit;color:inherit;cursor:pointer}
+#toolbar{display:flex;align-items:center;justify-content:space-evenly;width:178px;height:52px;padding:5px;font-size:15px}
+#toolbar button,#menu button{position:relative;z-index:1;appearance:none;border:0;background:none;border-radius:12px}
+#toolbar button{width:45px;height:40px}
+#toolbar button:focus-visible{outline:2px solid #c6d5ff}
+.menu-example{position:absolute;top:24px;right:max(24px,calc((100vw - 720px)/2));z-index:3}
+#menu{width:170px;display:grid;gap:2px;padding:8px;aspect-ratio:auto}
+#menu[hidden]{display:none}
+#menu button{height:40px;text-align:left;padding:0 16px}
+#menu button[data-glass-candidate]{background:rgb(255 255 255 / .24)}
+#mode{text-align:center;color:#e5dcff;font-size:14px}
